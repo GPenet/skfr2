@@ -99,13 +99,15 @@ void ER65S::XCH::Initcy(int eca, int ecb, BF128 cebf, int n) {
 void ER65S::CyDoElims(int ispot) {
 	iret = 1;
 	solve.sv81w.Clean(digit, zeab);
+#ifdef SEROUT
 	NameBf128List(" clean zeab", zeab);
+#endif
 	for (int i = 0; i < ispot; i++) {
 		XCH& s = xch[i],sn= xch[i+1];
 		BF128 e = (elims & cell_z3x[sn.ck]) & cell_z3x[s.ca];
 		if (e.isNotEmpty()) {
 			solve.sv81w.Clean(digit, e);
-			NameBf128List(" clean e ", e);
+			//NameBf128List(" clean e ", e);
 
 		}
 	}
@@ -123,35 +125,48 @@ void ER65S::CyDoElims(int ispot) {
 //_________cycle  recursive loop n steps max 
 void ER65S::XCH::DoStepCy() {
 	if (ser65.iret)return;//finished 
-	int debug = 0;
 	XCH& o = *(this - 1);	*this = o;	ispot++;
 	BF128 xk = ser65.dfb & cell_z3x[o.ca];
 	xk -= txk; txk |= xk;
-	if (debug > 1)NameBf128List(" xk in step ", xk);
 	// find new assigned in bi values
 	while ((ck = xk.getFirstCell()) >= 0) {
 		xk.Clear_c(ck);
 		int cb = tcellsrcb[ck] & ser65.ubiv, iu;
-		if (debug)cout << Char27out(cb)
-			<< " get ubiv  " << cell_names[ck] << " sp " << ispot
-			<< " lim " << lim << endl;
 		BF128 w = (ser65.dfb & cell_z3x[ck]) - txk;
 		w.Clear_c(o.ca);
-		if (debug > 1)NameBf128List(" w ", w);
 		while (cb) {
-			bitscanforward(iu, cb);
-			cb ^= 1 << iu;
+			bitscanforward(iu, cb);		cb ^= 1 << iu;
 			BF128 wu = w & units3xBM[iu];
 			if (wu.isEmpty()) continue;// safety
 			ca = wu.getFirstCell();
-			if (debug > 1)NameBf128List(" wu ", wu);
 			if (ca != target) {
 				if (ispot >= lim)continue;
-				(this + 1)->DoStepCy();
-				continue;
-			}
+				(this + 1)->DoStepCy();		continue;			}
 			ser65.CyDoElims(ispot);
 			return;
+		}
+	}
+}
+void ER65S::XCH::DoStepCh() {
+	if (ser65.iret)return;//finished 
+	XCH& o = *(this - 1);	*this = o;	ispot++;
+	BF128 xk = ser65.dfb & cell_z3x[o.ca];
+	xk -= txk; txk |= xk;
+	// find new assigned in bi values
+	while ((ck = xk.getFirstCell()) >= 0) {
+		xk.Clear_c(ck);
+		int cb = tcellsrcb[ck] & ser65.ubiv, iu;
+		BF128 w = (ser65.dfb & cell_z3x[ck]) - txk;
+		w.Clear_c(o.ca);
+		while (cb) {
+			bitscanforward(iu, cb);		cb ^= 1 << iu;
+			BF128 wu = w & units3xBM[iu];
+			if (wu.isEmpty()) continue;// safety
+			ca = wu.getFirstCell();
+			if (ca != target) {
+				if (ispot >= lim)continue;
+				(this + 1)->DoStepCh();		continue;	}
+			ser65.ChDoElims(ispot);
 		}
 	}
 }
@@ -195,40 +210,6 @@ void ER65S::ChDoElims(int ispot) {
 		cout << endl;
 	}
 #endif		
-}
-//_________ chain recursive loop n steps max 
-void ER65S::XCH::DoStepCh() {
-	if (ser65.iret)return;//finished 
-	int debug = 0;
-	XCH& o = *(this - 1);	*this = o;	ispot++;
-	BF128 xk = ser65.dfb & cell_z3x[o.ca];
-	xk -= txk; txk |= xk;
-	if (debug>1)NameBf128List(" xk in step ", xk);
-	// find new assigned in bi values
-	while ((ck = xk.getFirstCell()) >= 0) {
-		xk.Clear_c(ck);
-		int cb = tcellsrcb[ck] & ser65.ubiv, iu;
-		if (debug )cout << Char27out(cb)
-			<< " get ubiv  " << cell_names[ck]<< " sp " << ispot 
-			<<" lim "<<lim << endl;
-		BF128 w = (ser65.dfb & cell_z3x[ck]) - txk;
-		w.Clear_c(o.ca);
-		if (debug>1)NameBf128List(" w ", w);
-		while (cb) {
-			bitscanforward(iu, cb);
-			cb ^= 1 << iu;
-			BF128 wu = w & units3xBM[iu];
-			if (wu.isEmpty()) continue;// safety
-			ca = wu.getFirstCell();
-			if (debug>1)NameBf128List(" wu ", wu);
-			if (ca != target) {
-				if (ispot >= lim)continue;
-				(this + 1)->DoStepCh();
-				continue;
-			}
-			ser65.ChDoElims(ispot);
-		}
-	}
 }
 
 // =====================  start search all digits level xx
@@ -352,7 +333,7 @@ int SOLV81::DoEr6x(int rat) {
 }
 
 int SOLV81::DoEr75X() {//Nishio 
-
+	cout << "entry DoEr75 Nishio()  " << endl;
 
 	ser65.nmax_sp = 9;//max number of assigned expected 
 	ser65.n_nsok = 0; 
@@ -362,6 +343,9 @@ int SOLV81::DoEr75X() {//Nishio
 	for (int d = 0; d < 9; d++)
 		if (serate.activedigits & (1 << d)) {
 			ser65.elims = solve.rclean1[d];
+			ImageOne(d);
+			NameBf128List("Elims list:", ser65.elims);
+
 			if (ser65.elims.isEmpty()) continue;;
 #ifdef SEROUT
 			if (SEROUT == 75) {

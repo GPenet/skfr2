@@ -36,6 +36,7 @@ using namespace std;
 T128 bf128_3x = { BIT_SET_2X,BIT_SET_27 };
 
 #include "UDL\U02\sku02_structs.h"
+#include "sk_bfsets.h"
 #include "UDL\U02\sku02_solve.h"
 #include "UDL\U02\sku02_minis.h"
 #include "UDL\U02\sku02_sets.h"
@@ -326,7 +327,7 @@ void C40() {
 
 
 
-//=================== insertions à voir 
+//=================== insertions   voir 
 /*
 */
 

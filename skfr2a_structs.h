@@ -1,4 +1,5 @@
 #pragma once
+
 /*
 dm is a classical map as in the brute force 3 bands per digits
 crm is a cell/row/digit map
@@ -59,8 +60,8 @@ public:
 	inline void Set(CAND a, CAND b) {
 		v = (uint32_t)a.GetV() | ((uint32_t)b.GetV() << 16);
 	}
-	inline CAND GetA() { CAND w; w.SetDc(v & 0xff); return w; }
-	inline CAND GetB() { CAND w; w.SetDc(v >>16); return w; }
+	inline CAND GetA() {CAND w; w.SetDc(v & 0xffff); return w; }
+	inline CAND GetB() {CAND w;w.SetDc(v >> 16); return w; }
 
 };
 class DM9 {// pm to store a property
@@ -84,22 +85,63 @@ public:
 		int d = cd.Digit(), c = cd.Cell();
 	}
 	inline BF128 Getd(int d) { return dm[d]; }
+	inline void Copy(BF128 * o) {memcpy(dm, o, sizeof DM9);}
 	void Orx(DM9& o) {
 		for (int i = 0; i < 9; i++)dm[i] |= o.dm[i];
 	}
-	inline void Ordx(int d, BF128& x) {
-		dm[d] |= x;
+	void Orx(BF128 * o) {
+		for (int i = 0; i < 9; i++)dm[i] |= o[i];
+	}
+	inline void Ordx(int d, BF128& x) { dm[d] |= x; }
+	inline void Ordx(int d, T128& x) { dm[d] |= x; }
+	void Orcx(int c, int dd) {
+		for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) if (dd & bit)
+			Set(i, c);
 	}
 	void Andx(DM9& o) {
 		for (int i = 0; i < 9; i++)dm[i] &= o.dm[i];
 	}
 	int IsEmpty() {
-		BF128 w = dm[0];
-		for (int i = 1; i < 9; i++)w |= dm[i];
-		return w.isEmpty();
+		for (int i = 0; i < 9; i++)if (dm[i].isNotEmpty()) return 0;
+		return 1;
 	}
-
+	int Count() {
+		int n=0;
+		for (int i = 1; i < 9; i++)n += dm[i].Count96();
+		return n;
+	}
+	int GetTcand(CAND* t) {
+		register int n = 0, c;
+		CAND cd;
+		for (int i = 0; i < 9; i++) {
+			BF128 w = dm[i]; if (w.isEmpty())continue;
+			while ((c = w.getFirstCell()) >= 0) {
+				w.Clear_c(c);
+				cd.Set(i, c); t[n++] = cd;
+			}
+		}
+		return n;
+	}
+	void Out(const char* lib) {
+		cout << lib << " dm9 status" << endl;
+		char ws[82]; ws[81] = 0;
+		for (int i = 0; i < 9; i++)
+			if (dm[i].isNotEmpty())
+				cout << dm[i].String3X(ws) << " " << i + 1 << endl;
+	}
 };
+//======== tables describing sets and bi values links
+#define TSBSIZE 200
+#define TSBELIMSIZE 200
+int tsbiv[TSBSIZE], ntsbiv;// list of active bi values  assumed maxi 200 bi values
+int tsdbiv[160], ntsdbiv;
+int tscbiv[80], ntscbiv;// same cells
+int cdtelim[TSBELIMSIZE], ncdtelim;// active cdnbv from elims
+DM9 cdactive_elims, cdactive_all;
+
+
+//#include "skfr2a_structs_tables.h"
+#include "skfr2a_solv81.h"
 
 struct SOLVE;
 //========================================= Mini struct
@@ -123,18 +165,19 @@ struct DSETS {
 struct SETS {
 	SOLV81 infield;
 	DSETS ds[9]; //9 digits
-	BF128 c2345[4]; // active cells by size
+	BF128 c2345[4],ccum34[2]; // active cells by size
 	SOLV81 * sv;
 	void Build(SOLVE& o);
 };
 //=================================================== solve 
 struct SOLVE {
-	BF128 rclean1[9];//solvf1  back from slg in serate mode 
+	BF128 rclean1[9];//solvf1  back from slg in serate mode
 	uint32_t opp; //print control
 	int g0[81]; // solution given by check brute force
 	char puz[82]; // give puzzle 
 	int step;
-	SOLV81 sv81w ,sv81step[10];
+	SOLV81 sv81w ,svr// main PM and step copy start of step
+		,sv81step[10];
 	MINIS minis;
 	SETS sets;
 	SOLVE() {		BuildTrcb(); BuildSeencols();}
@@ -162,5 +205,21 @@ struct SOLVE {
 	int IsBandStack();
 	int IsBandStack23(int serate = 0);
 	int IsAllBiv(int serate = 0);
+	int IsTE1();
 	void SolveSerate(char* ze);
+	void SolveSerateSukaku();
+	void SolveSerateGo(const char* ze);
+	void SolveQuick(char * ze);
+	void SolveExpandSolverBase(char* ze);
+	void SolveExpandTestMultiFloors(char* ze);
+	void SolveExpandMoreAnalysis(char* ze);
+	int SolveIsEasy(char* ze,int nuns=20);
+	int SolveIsVeryEasy(char* ze);
+	int SolveIsHard(char* ze);
+	int CommonToMore(char* ze,int lim=0);
+	void FilterTridagon (char* ze);
+	void FilterColoin(char* ze);
+	void FindDigitsBoxes(char* ze);
+	void SolveScenario(char* ze);
 }solve;
+

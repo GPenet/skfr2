@@ -9,6 +9,7 @@ contains the entry G0() called by main
 My standard start using maingp as command line analyser
 contains the entry G0() called by main
 */
+#define DLLON
 //#define SEROUT 40
 #define SEROUTEND 120
 #define _CRT_SECURE_NO_DEPRECATE
@@ -36,10 +37,13 @@ T128 bf128_3x = { BIT_SET_2X,BIT_SET_27 };
 SKFR2II skfr2ii;
 
 #include "skfr2a_structs_tables.h"
-#include "skfr2a_update_cpp.h"
-#include "skfr2a_solv81.h"
 #include "skfr2a_structs.h"
+#include "sk_bfsets.h"
+#include "skfr2a_update_cpp.h"
+//#include "skfr2a_solv81.h"
+#include "skfr2d_xyAIC.h"
 #include "skfr2a_slg.h"
+
 #include "skfr2b_solve.h"
 #include "skfr2b_minis.h"
 #include "skfr2b_sets.h"

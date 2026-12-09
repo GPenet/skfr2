@@ -34,6 +34,7 @@ struct XYELIM {
 		}
 
 }txyelim[50],xyew;
+
 struct XYBIV {// sets links group for bi values
 	struct SDB {
 		BF128 dbf;
@@ -154,19 +155,27 @@ struct XYBIV {// sets links group for bi values
 				cout << Char27out(ufree[i]) << " dig "<< i + 1 << endl;
 		}
 	}dspot[200];
-	BF128 csets,cset_d[9] , dig_nodes[9],dig_m ;
+	BF384 pmbbs_active;// active bbiv sets (init)
+	BF128 csets,cset_d[9] ,dig_m ,
+		dig_nodes_all[9], dig_nodes[9];
+	BF128 dlast[9], dsingle[9];// end AIC one biv node
 	BF128 all_target_cells;
-	int nsdb, ncsets;
+	int nsdb, ncsets,sdb_index[10];
+	int itbiv;
+	int w_set, w_dig, w_un;// studied set
 	int iret, stopifelim, // if elim, assign expected
+		xy_digits_to_ignore,//no link to other digits
 		elimdone,myelimdone,// elim seen for one elim
-		endelimdone,// elim seen with stop if elim
-		rating,dtarget,ctarget,edebug,index_all_targets;
+		rating,dtarget,ctarget,
+		edebug,index_all_targets;
 	//============================ list of sets/links
+	DM9 clean_elims;
 	BF128 lfield[9], orf[9], andf[9], allcells, cellslinks;
 	BF128 rclean1[9];// back clean in serate mode 
 
-	SOLV81  sv,*p;	
+	SOLV81  sv,*p,*pr;	
 	//=============== elim and error starts
+	uint64_t tpairs[100]; int ntpairs;
 	CAND cand_elim;
 	BIVCANDS bc1, bc2;
 	int celim_d, celim_c,ielim,ielim_last;
@@ -181,8 +190,8 @@ struct XYBIV {// sets links group for bi values
 		exp_lim, exp_lim_e, 
 		nexp_telims,nexp_gotelims,ntxyelim;
 	CAND exp_telims[50],exp_gotelims[50];
-
-
+//======================
+	XYBIV();
 	void AddClink(BF128 *bfd, int c, int d) {
 		int v = p->cells[c] & ~(1 << d),dig;
 		while (v) {
@@ -195,13 +204,13 @@ struct XYBIV {// sets links group for bi values
 		// must be bi value in unit
 		int units = tcellsrcb[c1] & tcellsrcb[c2], ua, ub;
 		bitscanforward(ua, units); bitscanreverse(ub, units);
-		int na = (sv.dm[d] & units3xBM[ua]).Count96(),
-			nb = (sv.dm[d] & units3xBM[ub]).Count96();
+		int na = (pr->dm[d] & units3xBM[ua]).Count96(),
+			nb = (pr->dm[d] & units3xBM[ub]).Count96();
 		if (na != 2 && nb != 2) return 1;
 		return 0;
 	}
 	BF128 GetBiv(int d, int c) {
-		BF128 w,wd=sv.dm[d]&cell_z3x[c]; 
+		BF128 w,wd=pr->dm[d]&cell_z3x[c]; 
 		w.SetAll_0();
 		for (int i = 0; i < 3; i++) {
 			int u = tcellsrcb3[c][i];
@@ -210,14 +219,17 @@ struct XYBIV {// sets links group for bi values
 		}
 		return w;
 	}
+
+	void LoopElimLink(int wi324a, int wi324b);// link 2 AIC steps
 	inline void PrintElim(int ispot, BIVCANDS we);
-	int Init();
-	int Er71();
+	int R7XLoop(int rat, int depth,int dmin);  // xy Loop elim using AIC engine
+	int R7XChain(int rat, int depth, int dmin); // xy Chain elim using AIC engine
+	int R70();  int R71HL(); 
 	void Er71B(int cpt);// after a valid perm for cells 
 
 	int Er7x();// after all perms done
-	int Er7xmode(int mode);//  guven search case
-	int Er7xmodeGo();//  guven search case
+	int Er7xmode(int mode);//  given search case
+	int Er7xmodeGo();//  given search case
 
 	int Er7xStarts();// find all starts keep if >=2
 	int Er7awloop(); //pot loop start  
@@ -264,21 +276,61 @@ struct XYBIV {// sets links group for bi values
 		return n;
 	}
 
-	void StatusBiv() {
-		cout << "cset dig nodes status" << endl;
-		NameBf128List("csets", csets);
-		NameBf128List("dig_m", dig_m);
-		char ld[5] = { 'd',' ',' ',0 };
-		for (int i = 0; i < 9; i++) if (cset_d[i].isNotEmpty()) {
-			ld[2] = i + '1'; NameBf128List(ld, cset_d[i]);
-		}
-		cout << "dig nodes" << endl;
-		for (int i = 0; i < 9; i++) if (dig_nodes[i].isNotEmpty()) {
-			ld[2] = i + '1'; NameBf128List(ld, dig_nodes[i]);
+	void StatusBiv();
+}xybiv;
+XYBIV::XYBIV() {
+	p = &solve.sv81w;// current status
+	pr= &solve.svr;// status start of a step
+}
+void XYBIV::StatusBiv() {
+	cout << "cset dig nodes status" << endl;
+	NameBf128List("csets", csets);
+	NameBf128List("dig_m", dig_m);
+	char ld[5] = { 'd',' ',' ',0 };
+	for (int i = 0; i < 9; i++) if (cset_d[i].isNotEmpty()) {
+		ld[2] = i + '1'; NameBf128List(ld, cset_d[i]);
+	}
+	cout << "dig nodes" << endl;
+	for (int i = 0; i < 9; i++) if (dig_nodes[i].isNotEmpty()) {
+		ld[2] = i + '1'; NameBf128List(ld, dig_nodes[i]);
 
+	}
+	cout << "dig last" << endl;
+	for (int i = 0; i < 9; i++) if (dlast[i].isNotEmpty()) {
+		ld[2] = i + '1'; NameBf128List(ld, dlast[i]);
+
+	}
+	cout << "dig single" << endl;
+	for (int i = 0; i < 9; i++) if (dsingle[i].isNotEmpty()) {
+		ld[2] = i + '1'; NameBf128List(ld, dsingle[i]);
+
+	}
+	//pmbbs_active.Status();
+	cout << "biv table from active status" << endl;
+	for (int i = 0; i < 9; i++) {
+		register int x = pmbbs_active.bf.u32[i], u;
+		BF128 w = pr->dm[i];
+		while (x) {
+			bitscanforward(u, x); x ^= 1 << u;
+			BI_VALUE& s = s_bix[27 * i + u];
+			//s.Get(w, i, u);
+			s.Out();
 		}
 	}
-}xybiv;
+	for (int i = 9; i < 12; i++) {
+		register int x = pmbbs_active.bf.u32[i], c,c0=27*(i-9);
+		while (x) {
+			bitscanforward(c, x); x ^= 1 << c;
+			c += c0;
+			BI_VALUE& sc = s_bix[243+c];
+			sc.Out();
+		}
+
+	}
+
+
+}
+
 void XYBIV::CSPOT::Init() {
 	memset(ufree, 255, sizeof ufree);
 	memset(vass, 10, 81);
@@ -288,182 +340,296 @@ void XYBIV::CSPOT::Init() {
 void XYBIV::CSPOT::SetSpot(int c,int i) {// c is a bi value
 	ispot = i;
 	cell = c;
-	int digs = xybiv.sv.cells[c];
+	int digs = xybiv.pr->cells[c];
 	bitscanforward(tdig[0], digs);
 	bitscanreverse(tdig[1], digs);
 	//cout << ispot << cell_names[c] << " " << tdig[0] + 1 << tdig[1] + 1 << endl;
 }
-int  XYBIV::Init() {
-	int debug =0;
-	if(debug)cout << "XYBIV Init" << endl;
-	p=&solve.sv81w;
-	sv = *p;
-	// get sets cell and map per digit 
+
+//==================== XY R70x search 
+/*
+	// get sets cell and map per digit
 	{
-		csets = solve.sets.c2345[0];// set bi values 
+		csets = solve.sets.c2345[0];// set bi values
+		pmbbs_active.SetCells(csets);
+
+		for (int i = 9; i < 12; i++) {
+			register int x = pmbbs_active.bf.u32[i], c, c0 = 27 * (i - 9);
+			while (x) {
+				bitscanforward(c, x); x ^= 1 << c;
+				c += c0;
+				BI_VALUE& sc = s_bix[243 + c];
+				sc.SetCell(c, pr->cells[c]);
+			}
+		}
+
+
 		for (int idig = 0; idig < 9; idig++)
-			cset_d[idig] = csets & sv.dm[idig];
+			cset_d[idig] = csets & pr->dm[idig];
 	}
-	nsdb =  0;
-	memset(dig_nodes, 0, sizeof dig_nodes);
-	// get digits bi values as sets 
-	for (int idig = 0; idig < 9; idig++) {
-		DSETS& ds = solve.sets.ds[idig];
-		register uint32_t ux = ds.d234m.bf.u32[0], u;// digit biv units
-		//cout << Char27out(ux) << "  units biv for digit " << idig + 1 << endl;
-		while (ux) {
-			register SDB& s = sdb[nsdb];
-			bitscanforward(u, ux);
-			ux ^= 1 << u;// clear bit
-			BF128 y= ds.rcb[u];
-			if (s.Set(y, idig, u)) 	nsdb++;
-			else continue;			
-			dig_nodes[idig] |= y; 
-		}
-	}
-	// find cells multiple digits biv
+	// get digits bi values as sets build sdb table
 	{
-		BF128 r1 = dig_nodes[0], r2; r2.SetAll_0();
-		for (int i = 1; i < 9; i++) {
-			r2 |= r1 & dig_nodes[i]; r1 |= dig_nodes[i];
-		}
-		dig_m = r2;
-	}
-	// find digits to erase and digit biv to ignore
-	{
-		BF128 wm = csets | dig_m;
-		for (int i = 0; i < 9; i++) {
-			BF128 wd = dig_nodes[i];	if (wd.isEmpty()) continue;
-			if ((wd & wm).isEmpty()) {
-				//cout << " can erase dig bivs " << i + 1 << endl;
-				dig_nodes[i].SetAll_0();
-				for (int i2 = 0; i2 < nsdb; i2++)
-					if (sdb[i2].digit == i)
-						sdb[i2].unit = -1;// flag to erase later 
-				continue;
+		nsdb =sdb_index[0]= 0;
+		memset(dig_nodes, 0, sizeof dig_nodes);
+		memset(dsingle, 0, sizeof dsingle);
+		for (int idig = 0; idig < 9; idig++) {
+			DSETS& ds = solve.sets.ds[idig];
+			register uint32_t ux = ds.d234m.bf.u32[0], u;// digit biv units
+			pmbbs_active.SetDigit(idig, ux);
+			//cout << Char27out(ux) << "  units biv for digit " << idig + 1 << endl;
+			while (ux) {
+				register SDB& s = sdb[nsdb];
+				bitscanforward(u, ux);
+				ux ^= 1 << u;// clear bit
+				register BI_VALUE& b = s_bix[27 * idig + u];// bi_val desc
+				BF128 y = ds.rcb[u];
+				if (s.Set(y, idig, u)) 	nsdb++;
+				if (!b.Set(y, idig, u)) { pmbbs_active.ClearDU(idig, u); continue; }
+				dsingle[idig] |= dig_nodes[idig] & y;// find not single node
+				dig_nodes[idig] |= y;
 			}
-
+			dsingle[idig] = dig_nodes[idig] - dsingle[idig];// adjust single nodes
+			sdb_index[idig] = nsdb;
 		}
 
 	}
+	ntsbiv = pmbbs_active.Table(tsbiv, 200);// maxi 200 biv
+	// find attached biv cell1 cell2
+	for (itbiv = 0; itbiv < ntsbiv; itbiv++) {
+		w_set = tsbiv[itbiv];
+		w_dig = w_set / 27;
+		w_un = w_set - 27 * w_dig;
+		//cout << " call get for ru  " << w_dig+1 << " " <<w_un+1 << endl;
+		s_bix[w_set].GetNext();
 
-	if(debug)StatusBiv();
-	// try to find a 70 cycle potential
-	{
-		for (int i2d = 0; i2d < 36; i2d++) {
-			int fl = floors_2d[i2d], d1, d2;
-			bitscanforward(d1, fl); bitscanreverse(d2, fl);
-			BF128 d2m = dig_nodes[d1] & dig_nodes[d2],
-				c2m = cset_d[d1] & cset_d[d2];
-			d2m -= c2m;// multiple not bi value
-			if (d2m.isEmpty())continue; if (c2m.isEmpty())continue;
-			//cout << "try " << d1 + 1 << d2 + 1;
-			//NameBf128List(" M cells ", d2m);
-			BF128 x = d2m;
-			int cell1, cell2;
-			while ((cell1 = x.getFirstCell()) >= 0) {
-				x.Clear_c(cell1);
-				BF128 y = c2m - cell_z3x[cell1];// biv not seen by cell1
-				BF128 xd1 = GetBiv(d1,cell1),	xd2 = GetBiv(d2, cell1);
+	}*/
+/* 70 rating
+ a 70 rating is a loop made 
+ sets  2 digits one cell
+ links 2 digits one cell in pseudo square sequence 
 
-				if (y.isEmpty())continue;
-				while ((cell2 = y.getFirstCell()) >= 0) {
-					y.Clear_c(cell2);
-					// cell2 must see both biv from cell1
-					BF128 xyd1 = xd1 & cell_z3x[cell2],
-						xyd2 = xd2 & cell_z3x[cell2];
-					if (xyd1.isEmpty())continue; if (xyd2.isEmpty())continue;
-					int cell3 = xyd1.getFirstCell(), cell4 = xyd2.getFirstCell();
-#ifdef SEROUT
-					cout << "ER70 loop do cleaning "
-						<<cell_names[cell1]<<" " << cell_names[cell3] 
-						<< " " << cell_names[cell2] << " " << cell_names[cell4] << endl;
-#endif			
-					int v = p->cells[cell1];
-					v &= ~((1 << d1) | (1 << d2));
-					p->CleanCell(cell1, v);
-					BF128 w = (sv.dm[d1] & cell_z3x[cell2]) & cell_z3x[cell3];
-					p->Clean(d1, w);
-					w = (sv.dm[d2] & cell_z3x[cell2]) & cell_z3x[cell4];
-					p->Clean(d2, w);				
-					serate.SetRating(70);
-					return 1;
-				}
-			}
+  cset dlink dset clink dset dlink -> loop 
+  elim can be in 
+  dlink hitting cset+dset
+  clink hiiting dset+dset
+
+  potential elims has been seen using a SLG engine applied to all bi values
+
+
+*/
+/* loop elim link
+link is end of first biv start of second biv wi is set+ way
+*/
+void XYBIV::LoopElimLink(int wi324a, int wi324b) {// link 2 AIC steps
+	int v1w = wi324a & ~BWAY,v2w = wi324b & ~BWAY,
+		w1 = wi324a & BWAY, w2 = wi324b & BWAY;
+	S_B324& sb1 = s_b324[v1w], sb2 = s_b324[v2w];
+	int c1 = sb1.WayGetEndC(w1), d1 = sb1.WayGetEndD(w1);
+	int c2 = sb2.WayGetC(w2), d2 = sb2.WayGetD(w2);
+
+	//sb1.OutAIC(w1); sb2.OutAIC(w2); cout << "do elim if d12 "<<d1+1<<d2+1 << endl;
+	//return;
+	if (c1 == c2) {// cell elim for not d1 d2
+		int d,v = p->cells[c1]& ~((1 << d1) | (1 << d2));
+		//cout << Char9out(v) << " v" << endl;
+		while (v) {
+			bitscanforward(d, v); v ^= (1 << d);
+			p->Clear(d, c1);
 		}
-
-	}	
-	return Er71();
+		return;
+	}
+	//cout << "clean digit set" << d1 + 1 << cell_names[c1] << cell_names[c2] << endl;
+	// digit set 
+	BF128 w = (p->dm[d1] & cell_z3x[c1]) & cell_z3x[c2];
+	if (w.isNotEmpty())p->Clean(d1, w);
 }
-int ctl = 0;
-int XYBIV::Er71() {
-	//cout << "entry Er71 xbiv" << endl;
-	sv= solve.sv81w;
-	p = &solve.sv81w;
-	memset(lfield, 0, sizeof lfield);
-	memset(orf, 0, sizeof orf);
-	// setup linkfield
-	{
-		BF128 wun = p->unsolved_cells;
-		for (int i = 0; i < ncsets; i++) {
-			CSPOT& s = cspot[i];
-			BF128 w = wun & cell_z3x[s.cell];
-			int d = s.tdig[0];		lfield[d] |= w & p->dm[d];
-			d = s.tdig[1];		lfield[d] |= w & p->dm[d];
-
-		}
-		for (int i = 0; i < nsdb; i++) {
-			SDB& s = sdb[i];
-			int d = s.digit;
-			BF128 w = wun & p->dm[d];
-			lfield[d] |= w& cell_z3x[s.c1];
-			lfield[d] |= w & cell_z3x[s.c2];
-			// add c1,c2 as links
-			AddClink(lfield, s.c1, d); AddClink(lfield, s.c2, d);
-		}
-		memcpy(andf, lfield, sizeof andf);
-	}
-	// inital for spots cells (can be 0)
-	{
-		cspot[0].Init();
-		ncsets = csets.Count96();
-		BF128 x = csets;
-		for (int i = 0; i < ncsets; i++) {
-			CSPOT& s = cspot[i];
-			int c = x.getFirstCell();
-			x.Clear_c(c);
-			s.SetSpot(c,i);
+int XYBIV::R7XChain(int rat,int depth,int dmin) {// xychain rating rat
+	//cout << "R7x chain  rat " << rat << " " << depth << dmin << endl;
+	elimdone =  0;
+	for (int ie = 0; ie < ncdtelim; ie++) {
+		int e729 = cdtelim[ie], ec = e729 / 9, ed = e729 - 9 * ec;// 9*c+d
+		int debug = 0;
+		//if (solve.step == 15 && ed == 7 && ec == 3) debug = 1;
+		myelimdone = 0;
+		CDNBV729* cdbv = usecdx.SetA(e729); // Get attached biv 
+		ntpairs = cdbv->GetPotChain(ed, ec, tpairs);
+		if (debug)cout << "  elim  " << ed + 1 << cell_names[ec] << " ntp " << ntpairs << endl;
+		for (int ip = 0; ip < ntpairs; ip++) {
+			register uint64_t v = tpairs[ip];
+			uint32_t v1 = (uint32_t)v, v2 = (uint32_t)(v >> 32),
+				v1w = v1 & ~BWAY, v2w = v2 & ~BWAY,
+				w1 = v1 & BWAY, w2 = v2 & BWAY;
+			S_B324& sb1 = s_b324[v1w], sb2 = s_b324[v2w];
+			if (debug) {	sb1.OutAIC(w1); sb2.OutAIC(w2); cout<< endl;	}
+			int cs1 = sb1.WayGetC(w1), cs2 = sb2.WayGetC(w2);
+			if(xyaicw.DoStep(v1, v2, depth, dmin,debug)) {// valid chain elim seen
+#ifdef SEROUT
+				cout<< depth << " " << xyaicw.ntback << " R71 chain elim  "
+					<< ed + 1 << cell_names[ec] << " -> ";
+				xyaicw.PrintBack(1);
+#endif
+				p->Clear(ed, ec);
+				myelimdone = 1; elimdone = 1;
+				break;// next elim
+			}
+		}// end pairs loop stop if new single
+		if (p->s_uns[1].isNotEmpty()) {
+			serate.SetRating(rat);		return 1;
 		}
 	}
-	// inital for spots digits
-	{
-
-		for (int i = 0; i < nsdb; i++) {
-			SDB& sa = sdb[i];
-			DSPOT& s = dspot[i];
-			s.Init(sa, i);
-
-		}
-	}
-	// find all valid csets
-	{
-		int cpt=0;
-		CSPOT* sw = cspot;
-	iwsloop:
-		if (sw->GetNextd()) {
-			if (sw == cspot) return Er7x(); // closed
-			sw--; goto iwsloop;
-		}
-		if (sw->ispot >= (ncsets - 1)) {
-			Er71B(++cpt);
-			goto iwsloop;// same spot
-		}
-		sw ++;	
-		goto iwsloop;
+	if (elimdone) {
+		serate.SetRating(rat);		return 1;
 	}
 	return 0;
+}
+int XYBIV::R7XLoop(int rat, int depth, int dmin) {// xychain rating rat
+	//cout << "R7x loop  rat " << rat << " " << depth << dmin << endl;
+		elimdone =  0;
+	for (int ie = 0; ie < ncdtelim; ie++) {
+		int e729 = cdtelim[ie], ec = e729 / 9, ed = e729 - 9 * ec;// 9*c+d
+		myelimdone = 0;
+		CDNBV729* cdbv = usecdx.SetA(e729); // Get attached biv 
+		ntpairs = cdbv->GetPotLoop(ed, ec, tpairs);
+		//cout << " elim " << ed + 1 << cell_names[ec] << " ntpairs "<<ntpairs << endl;
+		for (int ip = 0; ip < ntpairs; ip++) {
+			register uint64_t v = tpairs[ip];
+			uint32_t v1 = (uint32_t)v, v2 = (uint32_t)(v >> 32),
+				v1w = v1 & ~BWAY, v2w = v2 & ~BWAY,
+				w1 = v1 & BWAY, w2 = v2 & BWAY;
+			S_B324& sb1 = s_b324[v1w], sb2 = s_b324[v2w];
+			int ir,tbk[30];
+			//sb1.OutAIC(w1); sb2.OutAIC(w2); cout << " search loop " << endl;
+			if ((ir=xyaicw.DoStep(v1, v2, depth, dmin))) {// valid chain elim seen
+#ifdef SEROUT
+				cout << "R7x loop   " << " -> ";
+				xyaicw.PrintBack(1);
+#endif
+				//p->ImageCandidatsShort();
+				//cout << "R7x loop   " << " -> ";
+				//xyaicw.PrintBack(1);
+				memcpy(tbk, xyaicw.tback, 4 * ir);// work on a coyp of steps
+				tbk[ir] = tbk[0];// last link 
+				for (int il = 0; il < ir; il++) {
+					LoopElimLink(tbk[il], tbk[il+1]);
+				}				
+				serate.SetRating(rat);
+				//p->ImageCandidatsShort();
+				return 1;// stop at first
+			}
+		}
+	}
+	return 0;
+}
+
+
+int  XYBIV::R70() {
+	edebuggetn = 0;
+	int debug = edebuggetn;
+	sv = *p;
+	if ( debug) 	cout << "XYBIV R70" << endl;
+	
+	pmbbs_active.SetAll_0();
+	//====== uses results from the SLG engine  serate.isallbiv = IsAllBiv(1);
+	if (debug)cout << ncdtelim << " potential elims  step " << solve.step << endl;
+	elimdone = 0; clean_elims.Init();// no elim explained 
+	usecdx.InitA();// init no cand ccnbv 
+	for (int ie = 0; ie < ncdtelim; ie++) {
+		int e729 = cdtelim[ie] ,ec=e729/9,ed=e729-9*ec;// 9*c+d
+		//if (ed == 2 && ec== 36 )debug = 2; else debug = 0;
+		CDNBV729* cdbv = usecdx.SetA(e729); // Get attached biv 
+		if (debug) {
+			cout<<e729 << " for elim " << ed + 1 << cell_names[ec];cdbv->OutTu();
+		}
+		ntpairs=cdbv->GetPotLoop(ed, ec, tpairs);
+		if ( debug) 			cout << " getpotloop " << ntpairs << endl;
+		for (int ip = 0; ip < ntpairs; ip++) {
+			register uint64_t v = tpairs[ip];
+			uint32_t v1 = (uint32_t)v, v2 = (uint32_t)(v>> 32),
+				v1w=v1&~BWAY,v2w= v2 & ~BWAY,
+				w1= v1 & BWAY, w2 = v2 & BWAY;
+			S_B324& sb1 = s_b324[v1w], sb2 = s_b324[v2w];
+			if (v1w > 242)continue;// min here one digit bi val
+			if (v2w < 243) {// can be 2 digit biv same cell
+				if (sb1.d1 == ed || sb2.d1 == ed || sb1.d1 == sb2.d1) continue;
+				if (sb1.WayGetC(w1) != ec)continue;
+				if (sb2.WayGetC(w2) != ec)continue;
+				int cx1 = sb1.WayGetEndC(w1), cx2 = sb2.WayGetEndC(w2);
+				// cx1 and cx2 must see the same cell bi value
+				BF128 wc = ((pr->ccm[1] &cell_z3x[cx1]) & cell_z3x[cx2])&
+					(pr->dm[sb1.d1]& pr->dm[sb2.d2]);
+				if (wc.isEmpty()) continue;
+				if (debug) {
+					sb1.OutAIC(w1); sb2.OutAIC(w2); cout << " pair " << v1w << " " << v2w << endl;
+					cout << "elim in cell seen " << endl;
+					NameBf128List("R70 cells seen seen", wc);
+					cout << "get third set way and do " << endl;
+				}
+				int cbiv = wc.getFirstCell(),// usually only one, the first is ok
+					v3 = cbiv + 243;
+				S_B324& sb3 = s_b324[v3];
+				int w3 = (sb3.d1 == sb1.d1) ? 0 : BWAY;
+#ifdef SEROUT
+				cout << "R70 loop  ";
+				sb1.OutAIC(w1); cout << "    ";
+				sb3.OutAIC(w3); cout << "    ";
+				sb2.OutAIC(w2 ^ BWAY);	cout << endl;
+#endif			
+				v2 ^= BWAY;// change the way for last step
+				LoopElimLink(v1, v3); LoopElimLink(v3, v2); LoopElimLink(v2, v1);
+				serate.SetRating(70);
+				return 1;
+			}
+			// now one digit biv one cell biv RCB link 
+			if (sb1.d1 != ed)continue;// want a digit set including elim as start
+			//look for opposite cell share same digit biv two ways
+			int csq = sb1.WayGetEndC(w1),dsq= sb2.WayGetEndD(w2);
+			if (dsq == sb1.WayGetEndD(w1)) continue;// can not be same digit
+			int vdsq = pr->cells[csq];
+			if (!(vdsq & (1 << dsq))) continue; // must have the digit
+			// pattern if we have a bivalue dsq hitting csq and seen by othe end
+			if (debug) {
+				cout << " tryr70 for";sb1.OutAIC(v1 & BWAY); cout << "    ";
+				sb2.OutAIC(v2 & BWAY);cout << "ok if bi value " << dsq + 1 << endl;
+			}
+			CDNBV729 cdw;
+			if (cdw.GetCD70(dsq, csq, sb2.c1)) {
+				int v3 = cdw.ts[0];// third set
+				int v3w = v3 & ~BWAY, w3 = v3 & BWAY;
+				S_B324& sb3 = s_b324[v3w];
+#ifdef SEROUT
+				cout << "R70 loop  " ;
+				sb1.OutAIC(w1); cout << "    ";
+				sb3.OutAIC(w3); cout << "    ";
+				sb2.OutAIC(w2 ^ BWAY);	cout << endl;
+#endif			
+				v2 ^= BWAY;// change the way for last step
+				LoopElimLink(v1, v3); LoopElimLink(v3, v2); LoopElimLink(v2, v1);
+				serate.SetRating(70);
+				return 1;
+			}
+		}
+	}
+		
+	return R71HL();// next is chain elimination 3 AICs
+}
+int ctl = 0;
+int XYBIV::R71HL() {// xychain loop increasing depth
+	if (R7XChain(71,2,2)) return 1;
+	if (R7XLoop(71, 3, 3)) return 1;
+	if (R7XChain(72,3, 3)) return 1;
+	if (R7XLoop(72, 5, 5)) return 1;
+	if (R7XChain(73, 5, 5)) return 1;
+	if (R7XLoop (73, 7, 7)) return 1;
+	if (R7XChain(74, 7, 7)) return 1;
+	if (R7XLoop(74, 10, 3)) return 1;// not more for loops, chain should come shorter
+	if (R7XChain(75, 10, 10)) return 1;
+	if (R7XChain(75, 20, 20)) return 1;
+	return 0;
+
 
 }
+
+
 int XYBIV::DSPOT::GetNextCell() {
 	if (icell > 1) return 1;
 	if (0) {
@@ -546,139 +712,9 @@ inline void XYBIV::PrintElim(int ispot, BIVCANDS we) {
 }
 
 
-int XYBIV::Er7xStarts() {
-	if (!Elims()) return 0;// elims in andf[9]
-	nexp_telims = GetTcand(andf, exp_telims);
-	ntxyelim = 0;
-	for (ielim = 0; ielim < nexp_telims; ielim++) {// try each elim
-		memset(&xyew, 0, sizeof xyew);// working area for new cand
-		xyew.Init(exp_telims[ielim]);// enter cand,dig,cell
-		register int d = xyew.ce_d, c = xyew.ce_c;
-		BF128  wd = dig_nodes[d] | cset_d[d];
-		if (csets.On_c(c))xyew.stopifelim = 1;
-		if (dig_nodes[d].On_c(c))xyew.stopifelim = 1;
-		BF128 wda = wd & cell_z3x[c], wda2 = wda;
-		if (wd.On_c(c))wda2.Set_c(c);
-		int v = sv.cells[c] ^ (1 << d), dd;// other digits
-		while (v) {// start dig biv in cell
-			bitscanforward(dd, v); v ^= (1 << dd);
-			if (dig_nodes[dd].On_c(c)) {// a new dig in cell 
-				xyew.Add0(dd);
-				if (10) {
-					int c2;
-					BF128 w = dig_nodes[dd] & cell_z3x[c];// usually one cell
-					while ((c2 = w.getFirstCell()) >= 0) {
-						w.Clear_c(c2);
-						if (IsNotBiv(dd, c, c2)) continue;
-						xyew.etbivcands[xyew.netbivcands++].Set(dd, c, dd, c2);
-					}
-				}
-			}
-		}
-		xyew.Add(dig_nodes[d] & cell_z3x[c], cset_d[d] & cell_z3x[c]);
-		//Add digit bi values
-		{
-			int c1, c2;
-			BF128 x = dig_nodes[d] & cell_z3x[c];
-			while ((c1 = x.getFirstCell()) >= 0) {
-				x.Clear_c(c1);
-				BF128 w2 = dig_nodes[d] & cell_z3x[c1];// usually one cell
-				w2.Clear_c(c);// no redundancy
-				while ((c2 = w2.getFirstCell()) >= 0) {
-					w2.Clear_c(c2);
-					if (IsNotBiv(d, c1, c2)) continue;
-					xyew.etbivcands[xyew.netbivcands++].Set(d, c1, d, c2);
-				}
-			}
-		}
-		// Add cells bi values 
-		{
-			int c1, d1;
-			BF128 x = cset_d[d] & cell_z3x[c];
-			while ((c1 = x.getFirstCell()) >= 0) {
-				x.Clear_c(c1);
-				int v = sv.cells[c1] ^ (1 << d);
-				if (!v)continue;// safety against redundancy
-				bitscanforward(d1, v);
-				xyew.etbivcands[xyew.netbivcands++].Set(d, c1, d1, c1);
-			}
-		}
-		if (xyew.ntot < 2)continue;
-		// flag potential loopif same cell or same digit/unit
-		{
-			xyew.ispotloop = 0;
-			for (int i1 = 0; i1 < xyew.netbivcands - 1; i1++) {
-				bc1 = xyew.etbivcands[i1];
-				bc1.Get(st_d1, st_c1, st_d2, st_c2);
-				for (int i2 = 0; i2 < xyew.netbivcands; i2++) {
-					bc2 = xyew.etbivcands[i2];
-					bc2.Get(end_d1, end_c1, end_d2, end_c2);
-					if (st_c1 == end_c1 && st_c1 == xyew.ce_c && st_d1 != end_d1) {
-						xyew.ispotloop = 1; break;
-					}
-					if (st_d1 == end_d1 && st_c1 != end_c1) {
-						int cunits = tcellsrcb[st_c1] & tcellsrcb[end_c1];
-						if (cunits) {
-							xyew.ispotloop = 1; break;
-						}
-					}
-				}
-				if (xyew.ispotloop) break;
-
-			}
-		}
-		txyelim[ntxyelim++] = xyew;
-	}
-#ifdef SEROUT
-	cout << " seen starts " << ntxyelim  << endl;
-	//if( solve.step==7)
-	//for (int i = 0; i < ntxyelim; i++)txyelim[i].Status();
-
-#endif
-
-	return ntxyelim;
-}
+int XYBIV::Er7xStarts() {	return 0;}
 int XYBIV::Er7aw() {// all starts try a pair
-#ifdef SEROUT
-	cout << "new quick rate  " << new_quick_rat << " step" << solve.step << endl;
-	if (new_quick_rat == 74)xyew.Status();
-#endif
-	exp_lim_e = exp_lim;// start with reached limit
-	celim_c = xyew.ce_c; celim_d = xyew.ce_d;
-	cand_elim.Set(celim_d , celim_c);
-	myelimdone = 0;
-	for (int i1 = 0; i1 < xyew.netbivcands-1; i1++) {
-		bc1 = xyew.etbivcands[i1];
-		bc1.Get(st_d1, st_c1, st_d2, st_c2);
-		all_target_cells.SetAll_0();
-		index_all_targets = i1 + 1;
-		int n = 0;
-		for (int i2 = index_all_targets; i2 < xyew.netbivcands; i2++) {
-			bc2 = xyew.etbivcands[i2];
-			bc2.Get(end_d1, end_c1, end_d2, end_c2);
-			if (end_d1 == st_d1 && end_c1 == st_c1) continue;
-			all_target_cells.Set_c(end_c2);
-			n++;
-		}
-		{
-			edebug = 0;
-#ifdef SEROUT
-			if (1) {
-				cout << " start exp elim " << celim_d + 1 << cell_names[celim_c]
-					<< " ~ " << st_d1 + 1 << cell_names[st_c1]
-					<< "_" << st_d2 + 1 << cell_names[st_c2];
-				NameBf128List(" to ... ", all_target_cells);
-			}
-#endif
 
-			XYS* s = xys;
-			memset(xys, 0, sizeof xys[0]);
-			s->cand1.Set(st_d1, st_c1);		s->cand2.Set(st_d2, st_c2);
-			s->cdpm.Set(celim_d, celim_c);
-			(++s)->DoStep();
-			if (myelimdone) return 1;
-		}
-	}
 	return 0;
 }
 int XYBIV::Er7x() {
@@ -780,275 +816,83 @@ int XYBIV::Er7awloop() {//  starts for a loop search
 }
 
 
-int XYBIV::Er7xmodeGo() {
-	ielim_last = -1;//not a valid
-	nexp_gotelims = elimdone = endelimdone = iret = 0;
-	exp_loop_chain = 0;// loop mode
-	//____________ try potential loops 
-	for (int ielim2 = 0; ielim2 < ntxyelim; ielim2++) {// try each elim stored
-		xyew = txyelim[ielim2];
-		if (!xyew.ispotloop) continue;
-		//cout << "try loop search for  " << xyew.ce_d + 1 << cell_names[xyew.ce_c] << endl;
-		if (Er7awloop()) 	return 1;
-	}
-	if (elimdone) return 1;
-	exp_loop_chain = 1;// chain mode
-	//____________ try chains all elim stopif
-	for (int ielim2 = 0; ielim2 < ntxyelim; ielim2++) {// try each elim stored
-		xyew = txyelim[ielim2];
-		if (!xyew.stopifelim) continue;		if (Er7aw()) 	return 1;
-	}
-	//____________ try chains all elim stopif
-	for (int ielim2 = 0; ielim2 < ntxyelim; ielim2++) {// try each elim stored
-		xyew = txyelim[ielim2];
-		if (xyew.stopifelim) continue;	Er7aw();
-	}
-#ifdef SEROUT
-	cout << " end 7x elidone= " << elimdone  << endl;
-#endif
-	if (elimdone) return 1;
-	if (nexp_gotelims) {
-#ifdef SEROUT
-		cout << " elim from store " << nexp_gotelims << endl;
-#endif
-		for (int i = 0; i < nexp_gotelims; i++) {// try each elim
-			CAND cd = exp_gotelims[i];
-			p->Clear(cd.Digit(), cd.Cell());
-		}
-		serate.SetRating(exp_rat);		return 1;
-	}
-	return 0;
-}
+int XYBIV::Er7xmodeGo() {	return 0;}
 
 
 
 
-void XYBIV::DoElims(int ispot, BIVCANDS we) {
-	if (!exp_loop_chain) {// this is a loop 
-		DoElims_Loop(ispot, we); return;	}
-#ifdef SEROUT
-	PrintElim(ispot, we);	
-#endif
-	if (myelimdone) return;
-	exp_lim_e=ispot-1;// only lower chains for same elim
-	int nst[5] = {2,3,5,7,20 };//n pairs (ispot) 71 72 73 74 then 75
-	int erispot[7] = { 71,72,73,73,74,74,75 };// rating on ispot-2
-
-	int rating = 75;	if (ispot < 3)rating = 71;
-	else if (ispot <= 8)rating = erispot[ispot-2];
-	int lim = nst[rating - 71];
-
-	if (rating == new_quick_rat) { exp_lim = lim; serate.SetRating(new_quick_rat); }
-
-	if (rating <= serate.er) {// immediate clearing
-		//cout << "immediate clearing" << endl;
-		iret = 1; elimdone++; myelimdone++;
-		p->Clear(celim_d, celim_c);
-		return;
-	}
-	if (rating < exp_rat) {
-		//cout << "lower xy rating " << rating << endl;
-		exp_rat = rating;
-		if (rating >= 71)		exp_lim = nst[rating - 71];
-		else exp_lim = 2;// safety
-		nexp_gotelims=0;	ielim_last = -1;//not a valid
-
-	}
-	if (exp_lim > 5) { exp_lim = exp_lim_e = 5; }// only one 75 searched
-	//if (exp_lim > 6) { exp_lim = exp_lim_e = 6; }// only one 75 searched
-	if (ielim != ielim_last) {
-		exp_gotelims[nexp_gotelims++] = cand_elim;
-		ielim_last = ielim;
-	}
-}
-void XYBIV::DoElims_Loop(int ispot, BIVCANDS we) {
-#ifdef SEROUT
-	PrintElim(ispot, we);
-#endif
-	if (myelimdone) return;
-	// one more step compared to chains (no elim in the AIC)
-	int nst[5] = { 3,4,6,8,20 };//n pairs (ispot) 71 72 73 74 then 75
-	int erispot[7] = { 71,72,73,73,74,74,75 };// rating on ispot-2
-	int rating = 75;	if (ispot < 4)rating = 71;
-	else if (ispot <= 8)rating = erispot[ispot - 3];
-	if (rating == new_quick_rat) {  serate.SetRating(new_quick_rat); }
-	iret = 1; elimdone++; myelimdone++;
-	p->Clear(celim_d, celim_c);
-	for (int i = 1; i < ispot; i++) {
-		CAND a = xys[i-1].cand2,b= xys[i].cand1;		
-		Seefielim(a, b);
-	}
-	CAND a = xys[ispot].cand2, b = we.GetB();	
-	Seefielim(a, b);
-}
-void XYBIV::Seefielim(CAND a, CAND b) {
-	//cout << a.Out(cout1) << " "<< b.Out(cout2) << " see if elim " << endl;
-	int c1=a.Cell(), d1=a.Digit(), c2=b.Cell(), d2=b.Digit();
-	if (d1 == d2) {
-		BF128 w = (andf[d1] & cell_z3x[c1])& cell_z3x[c2];
-		if(w.isEmpty()) return;
-		//cout << "to clear d " << d1 + 1;		NameBf128List(" cells ", w);
-		int cx;
-		while ((cx = w.getFirstCell()) >= 0) {
-			w.Clear_c(cx);
-			ClearInLoop(d1, cx);
-		}
-	}
-	// must be c1=c2
-	for (int i = 0; i < 9; i++) {
-		if (i == d1 || i == d2) continue;
-		if (andf[c1].Off_c(c1))continue;
-		//cout << "to clear d " << i + 1 << cell_names[c1] << endl;
-		ClearInLoop(i, c1);
-	}
-}
-
-void XYBIV::ClearInLoop(int d, int c) {
-	for (int i = 0; i < ntxyelim; i++) {// try each elim stored
-		XYELIM & x = txyelim[i];
-		if (x.ce_d != d || x.ce_c != c) continue;
-		if (x.killed) continue;
-		p->Clear(d, c);
-		x.killed = 1;
-		//cout << "cleaned in loop " << d + 1 << cell_names[c] << endl;
-	}
-
-}
-
-
+void XYBIV::DoElims(int ispot, BIVCANDS we){}
+void XYBIV::DoElims_Loop(int ispot, BIVCANDS we){}
+void XYBIV::Seefielim(CAND a, CAND b){}
+void XYBIV::ClearInLoop(int d, int c) {}
 
 //==============  AICs search
-void XYBIV::XYS::DoStep() {
-	if (xybiv.myelimdone)return;//finished
-	int debug =  xybiv.edebug;
-	SOLV81& p = xybiv.sv;
-	Init(*(this - 1));
-	if (debug > 1) 		cout << ispot << " xy step "  <<  cand2.Out(cout1)
-		<<"xybiv.exp_lim_e " << xybiv.exp_lim_e << endl;
-	if (ispot > xybiv.exp_lim_e) return;// safety
-	int d = cand2.Digit(), c = cand2.Cell(), cx = cand1.Cell();
-	if (xybiv.all_target_cells.On_c(c)) {
-		//cout << " target reached on see if off" << endl;
-		if (xybiv.dig_m.On_c(c)) {
-			//cout << "multiple cell possible look for another digit" << endl;
-			for (int i = xybiv.index_all_targets; i < xyew.netbivcands; i++) {
-				CAND  cd2 = xyew.etbivcands[i].GetB();
-				register int  cc2 = cd2.Cell(), dd2 = cd2.Digit();
-				if (cc2!=c|| dd2 == d) continue;
-				xybiv.DoElims(ispot, xyew.etbivcands[i]);	return;
-			}
+void XYBIV::XYS::DoStep() {}
+inline int  XYBIV::XYS::DoNewDC(int d,int c) {	return 0;}
+inline int  XYBIV::XYS::DoNewD(int d, BF128 w) {return 0;}
+inline int  XYBIV::XYS::DoNewDcom(int da,int ca) {return 0;}
+inline int XYBIV::XYS::DoNewC(int d,BF128 w) {return 0;}
+
+//================== AIC search from biv a to biv b
+// bivst .... biv end 
+struct XYSPOT;
+struct XYPC {// common search data
+	int lime, setend, send_way,stop,length,debug;
+	void Close(XYSPOT& s);
+	int  Do(int biv1, int bic2, BF384& validbiv, int lim, int debuge);
+}xypc;
+struct XYSPOT {
+	BF384 freesets;// next possible bi values to use 
+	int ispot,myset,setway;
+	void DoStep();
+	void Go(int biv1, BF384& validbiv);// start in xyspot[0]
+}xyspot[21];
+void XYSPOT::DoStep() {
+	if (xypc.stop)return;//finished	
+	*this = *(this - 1); ispot++;
+	freesets.Clear324(myset);
+	if (xypc.debug) 	cout  << ispot <<" inset"<<myset   << endl;
+	BI_VALUE& myb = s_bix[myset];	
+	NEXTBIV& mynbv =(setway)? myb.nbv1:myb.nbv2;
+	BF384& myl = mynbv.linksets;
+	if (myl.On324(xypc.setend)) {// hit target  
+		xypc.Close(*this);	return;	}
+	// no hit on the target, take  next biv
+	if (ispot > xypc.lime) return;
+	for (int ia = 0; ia < mynbv.nts; ia++) {
+		SET_SPLIT_SET_WAY(mynbv.ts[ia], myset, setway);
+		if (setway != xypc.send_way) continue;
+		if (freesets.On324(myset)) (this + 1)->DoStep();;
+	}
+}
+void XYSPOT::Go(int biv1, BF384& validbiv) {
+	ispot = 0; freesets = validbiv;
+	SET_SPLIT_SET_WAY(biv1, myset, setway);
+	if (xypc.debug) cout << " xyspotgo " << setway << "_" << myset << endl;
+	(this + 1)->DoStep();
+}
+
+void XYPC::Close(XYSPOT& s) {
+	if (length > s.ispot) {
+		length = s.ispot;
+		cout << "seen target ispot=" << s.ispot  << endl;;
+		for (int i = 1; i <= s.ispot; i++) {
+			XYSPOT& a = xyspot[i];
+			s_bix[a.myset].OutAIC(a.setway);
+			cout <<" -> ";
 		}
-		return;
+		s_bix[setend].OutAIC(send_way);
+		cout << endl;
 	}
-	if (c == xybiv.st_c1 && d == xybiv.st_d1) return;//be sure to cut way back
-	used_cells.Set_c(c); used_cells.Set_c(cx);
-	if (debug > 1)NameBf128List(" used cells ", used_cells);
-	BF128 wd = (p.dm[d] & cell_z3x[c]) - used_cells,
-		wdc = wd & p.ccm[1],
-		wdd = wd & xybiv.dig_nodes[d],
-		toff = (wdc | wdd) & xybiv.all_target_cells;
-	if (debug > 1) {
-		NameBf128List("next off direct cell", wdc);
-		NameBf128List("next off direct digits", toff);
-		if (xybiv.dig_m.On_c(c))cout << "multiple cell" << endl;
-	}
-	//if (ispot>1 &&xybiv.dig_m.On_c(c))toff.Set_c(c);
-	toff.Clear_c(xybiv.st_c1);// no way back
-	if (toff.isNotEmpty()) {// target reached  or loop
-		if (debug) { cout << ispot;	NameBf128List("target off expected", toff); }
-		for (int i = xybiv.index_all_targets; i < xyew.netbivcands; i++) {
-			CAND  cd2 = xyew.etbivcands[i].GetB();
-			register int  cc2 = cd2.Cell(),dd2=cd2.Digit();
-			if ( toff.Off_c(cc2)) continue;
-			if (cc2 == c) {// next same cell
-				if (dd2 == d) continue;
-			}
-			else if (dd2 != d) continue;
-			xybiv.DoElims(ispot, xyew.etbivcands[i]);	return;
-		}
-		return; // no fit bad hit
-	}
-
-	// start next step if not end
-	{
-		if (ispot >= xybiv.exp_lim_e) return;
-		if (xybiv.myelimdone) return;
-		if (debug > 1)cout << " next after ispot " << ispot << endl;
-		if (DoNewDC(d, c)) return;// next digit bivalue starts  same cell
-		if (debug > 1)cout << " wdd"  << endl;
-		if (DoNewD(d, wdd)) return;// next possible bivalue same digit
-		if (debug > 1)cout << " wdc" << endl;
-		if (DoNewC(d, wdc)) return;// next possible bi value cell
-
-	}
+	if (length < 2)stop = 1;
+}
+int XYPC::Do(int biv1, int biv2, BF384& validbiv,int lim,int debuge) {
+	SET_SPLIT_SET_WAY(biv2, setend, send_way);
+	lime = lim; debug = debuge;
+	length = 100; stop = 0;
+	if (debug)cout << " xypc do lim " << lim 
+	<< " end "<<send_way<<"_"<<setend << endl;
+	xyspot[0].Go(biv1, validbiv);
+	if (length < 100) return length; else return 0;
 }
 
-//____________ new biv is a digit biv start in last cell
-inline int  XYBIV::XYS::DoNewDC(int d,int c) {
-	if (xybiv.dig_m.Off_c(c)) return 0;
-	{// other digit biv same cell
-		int v = xybiv.sv.cells[c], d2; v ^= 1 << d;
-		//if (debug) cout<<Char9out(v) << " v go new dc" << endl;
-		while (v) {
-			bitscanforward(d2, v);	v ^= 1 << d2;
-			if (xybiv.dig_nodes[d2].Off_c(c)) continue;
-
-			DoNewDcom(d2, c);// Find the bi value
-			if (xybiv.myelimdone) return 1;
-		}
-	}	
-	return xybiv.myelimdone;
-}
-//__________ new biv is a digit bi value
-inline int  XYBIV::XYS::DoNewD(int d, BF128 w) {
-	if (w.isEmpty()) return 0;
-	//cout << " DoNewD " << d + 1 ;
-	//NameBf128List(" for cells ", w);
-	SOLV81& p = solve.sv81w;
-	int c;
-	while ((c = w.getFirstCell()) >= 0) {
-		w.Clear_c(c); 
-		DoNewDcom(d, c);// Find the bi value
-		if (xybiv.myelimdone) return 1;
-	}
-	return xybiv.myelimdone;
-}
-//__________ new digit  biv after first cell da ca 
-inline int  XYBIV::XYS::DoNewDcom(int da,int ca) {
-	SOLV81& p = xybiv.sv;
-	int c;
-	BF128 w = ((p.dm[da] & xybiv.dig_nodes[da]) & cell_z3x[ca])-used_cells;
-	if (ispot >= xybiv.exp_lim) return xybiv.myelimdone;
-	while ((c = w.getFirstCell()) >= 0) {
-		w.Clear_c(c);
-		cand1.Set(da, ca); cand2.Set(da, c);
-		if (cdpm.On(cand1) || cdpm.On(cand2)) continue;
-		if (xybiv.IsNotBiv(da, ca, c)) continue;
-		(this + 1)->DoStep();
-		if (xybiv.myelimdone) return 1;
-	}
-	return xybiv.myelimdone;
-}
-//__________ new  cell bi value
-inline int XYBIV::XYS::DoNewC(int d,BF128 w) {
-	if (w.isEmpty()) 	return 0;
-	int debug = xybiv.edebug;
-	if (debug > 1) {		cout << " wdca " << d + 1; NameBf128List(" cells ", w);	}
-	SOLV81& p = solve.sv81w;
-	int c, d2;
-	while ((c = w.getFirstCell()) >= 0) {
-		w.Clear_c(c); //tcc.Set_c(c1);
-		// New digit
-		{
-			register int v = p.cells[c]; v &= ~(1 <<d);
-			bitscanforward(d2, v);
-		}
-		cand1.Set(d, c); cand2.Set(d2, c);
-		if (debug > 1) cout << cell_names[c] << endl;
-
-		if (cdpm.On(cand1) || cdpm.On(cand2)) continue;
-		(this + 1)->DoStep();
-		if (xybiv.myelimdone) return 1;
-	}
-	return xybiv.myelimdone;
-}

@@ -23,10 +23,10 @@ summary of rating having "equalled" hidden and naked as in lksudoku 1.2.5.0
  pair     4.6  4.7  4.8  5.1    action 2
  triplet  4.7  4.8  4.9  5.2    action 3
  quad     4.8  4.9  5.0  5.3??  action 4
+
+ UR_ULD  one item per seen pair of digits in cells bi values
 */
 struct UR_ULD {
-	BF128 rcbiv, * rdm, runs, ccm_3, ccm_4;
-	SOLV81* psv, svr; // pointer to svr and copie 
 	uint32_t* rcells;
 	int  digs, d1, d2;
 	//=========== pair  status all, biv,3digits
@@ -40,7 +40,7 @@ struct UR_ULD {
 		ba_4, //one r/c others
 		ba_5,// any r/c 2 cells
 		ba_6,// one cross 2 biv
-		ba_7, // one cross other
+		ba_7, // one cross other		
 		ba_8, // any cross 2 cells
 		baz; // other mix of cells (10 items in total)
 	int tboxorder[9], nboxorder, nboxorder1;// priority 1/2 r c cells pair
@@ -172,7 +172,6 @@ struct UL_SPOT {// one box
 		}
 	}
 	void StartUR_bs(UR_ULD& s, int ib,int i_bs) {
-		int debug = 0;
 		InitCom();
 		boxes_to_see = s.ba;
 		ib9 = ib;	ibox = ib9 + 18;
@@ -292,12 +291,13 @@ struct UL_SPOT {// one box
 		int nx = _popcnt32(rc18);
 		if (nx > 4 || nx<2) return; //out of the scope
 		//if ((nrc18 + ispot) > nboxtotake) return;
-		if (debug)cout << Char27out(rc18) << " entry next box UL " << c1 + 1 << " " << c2 + 1
+		if (debug)cout << Char27out(rc18) << " entry next box UL after  " 
+			<< cell_names[c1] << " " << cell_names[c2]
 			<< " ispot " << ispot << " ibox " << ibox + 1 << endl;
 		ib9 = ibox - 18; boxes_to_see &= ~(1 << ib9);
 		boxes_to_see &= ~(1 << ib9);
 		bbx = GetNextBoxesToSee();// band or stack next
-		if (debug>2) 	cout << Char9out(bbx) << " bbx  " << endl;
+		if (debug>2) 	cout << Char9out(bbx) << " bbx next box to see  " << endl;
 		
 		// if last call same as for UR
 		if (ispot == nboxtotake - 1) {
@@ -321,7 +321,7 @@ struct UL_SPOT {// one box
 	}
 	void GoLastUL4();
 	void StartUL(UR_ULD& s, int ib) {
-		InitCom();
+		InitCom(); debug = 0;
 		boxes_to_see = s.ba;
 		ib9 = ib;	ibox = ib9 + 18;
 		//start is always 2 cells in box
@@ -406,12 +406,12 @@ struct UL_SPOT {// one box
 
 }ulsp[20],rulast;// need 2 per box
 struct UR_UL {
-	BF128 rcbiv, * rdm, runs,ccm_3,ccm_4;
+	BF128 rcbiv,*dm, * rdm, runs,ccm_3,ccm_4;
 	SERATE* ps; // pointer to serate
 	SOLVE * pso; // pointer to solve
 	SOLV81* psv, svr; // pointer to svr and copie 
 	UR_ULD uld,uld2;
-	uint32_t* rcells;
+	uint32_t* rcells,*cells;
 	struct U2 {
 		BF128 pat;
 		int c3, c4, digs,d1,d2 , rating;
@@ -420,7 +420,10 @@ struct UR_UL {
 			c3 = ec3; c4 = ec4; digs = d;  rating = r;
 			bitscanforward(d1, digs); bitscanreverse(d2, digs);
 		}
-
+		void Dump() {
+			cout << Char9out(digs) << " cells " << c3 + 1 << " " << c4 + 1
+				 << " r " << rating << endl;
+		}
 	}tu2[40];
 	int ntu2,ibs,cell,digs,d1,d2,cellx;
 	int active_ul, drstore, debug;
@@ -454,11 +457,12 @@ struct UR_UL {
 		ccm_4 = ccm_3 | svr.ccm[3];
 		runs = svr.unsolved_cells;
 		rcells = svr.cells;
+		cells = psv->cells;
 	}
-
 	void Build_uruld() {
 		debug = 0;
 		InitStep();
+		if(debug)psv->ImageCandidatsShort();
 		nuruld = 0;
 		BF128 xx = rcbiv;
 		while (xx.Count96() > 1) {
@@ -674,6 +678,7 @@ struct UR_UL {
 
 		}
 		if (active_ul) serate.SetRating(45);
+		else if (debug)		DumpTu2();
 		return active_ul;
 	}	
 
@@ -737,21 +742,33 @@ struct UR_UL {
 	}
 
 	int DoEr46() {// get ul then work on the file
+		debug = 0;
+		if (debug) {
+			cout << "urul do er46 nuruld="<< nuruld<<" "<< active_ul << endl;
+			psv->ImageCandidatsShort();
+		}
 		InitStep();
 		drstore = 1;
 		active_ul = PendingURUL(46);
 		if (active_ul) {
+			//psv->ImageCandidatsShort();
 			serate.SetRating(46); return 1;	}
+		//cout << "go for 46 uld" << endl;
 		Do4xA(3);
+		if (debug)DumpTu2();
 		if (active_ul) serate.SetRating(46);
 		return active_ul;
 	}
 	int DoEr47() {// get ul then work on the file
+		debug = 0;
+		if(debug)	cout << "urul do er47" << endl;
 		InitStep();
 		drstore = 2;
 		active_ul = PendingURUL(47);
 		if (active_ul) { serate.SetRating(47); return 1; }
+		if (debug)cout << "go for 47 uld" << endl;
 		Do4xA(4);
+		if (debug)cout << "go for 47 uld8" << endl;
 		// now four cross boxes if any					
 		for (int iurd = 0; iurd < nuruld; iurd++) {
 			uld = uruld[iurd];
@@ -759,6 +776,11 @@ struct UR_UL {
 			uld.ba &= ~uld.ba_5;
 			if (_popcnt32(uld.ba) < 4)continue;
 			if (!uld.ba_6) continue;// need at least one out of 4
+			if (debug) {
+				cout << Char9out(uld.digs) << " a 4 croxx to see" << endl;
+				cout << Char9out(uld.ba_6) << " cross biv" << endl;
+				cout << Char9out(uld.ba_7) << " cross not biv" << endl;
+			}
 			InitDoElSearch(uld, 4);
 			int nb = _popcnt32(uld.ba),ib9;
 			while (uld.ba_6) {
@@ -770,22 +792,52 @@ struct UR_UL {
 				if (nb < 4) break;
 			}
 		}
+		if (debug)		DumpTu2();
 		if (active_ul) serate.SetRating(47);
 		return active_ul;
 	}
 	int DoEr48() {// get ul then work on the file
+		//if (debug)
+		if(debug)	cout << "urul do er48" << endl;
 		InitStep();
 		active_ul = PendingURUL(48);
 		if (active_ul) { serate.SetRating(48); return 1; }
+		/*
+		while (GetNextpair()) {// find all pairs families with pootentiek UL 6
+			int nt = my2d.Count96();
+			if (debug)cout << Char27out(strc) << " new  digs for UL " << d1 + 1 << d2 + 1
+				<< " npairs" << nt << endl;
+			if (nt < 7) continue;// room for 3 add same digit
+			DoElSearch(5);
+		}
+		if (debug)
+			DumpTu2();
+		if (active_ul) serate.SetRating(48);
+		*/
 		return active_ul;
 	}
 	int DoEr49() {// get ul then work on the file
+		if (debug)			cout << "urul do er49" << endl;
 		InitStep();
 		active_ul = PendingURUL(49);
 		if (active_ul) { serate.SetRating(49); return 1; }
+		/*
+		while (GetNextpair()) {// find all pairs families with pootentiek UL 6
+			int nt = my2d.Count96();
+			if (debug)cout << Char27out(strc) << " new  digs for UL " << d1 + 1 << d2 + 1
+				<< " npairs" << nt << endl;
+			if (nt < 9) continue;// room for 3 add same digit
+			DoElSearch(6);
+		}
+		if (debug)DumpTu2();
+		if (active_ul) serate.SetRating(49);
+		*/
 		return active_ul;
 	}	
 	int DoEr50() {// get ul then work on the file
+		//debug = 2;
+
+		if (debug)	cout << "urul do er50 UR ULs" << endl;
 		InitStep();
 		drstore = 5;
 		active_ul = PendingURUL(50);
@@ -793,22 +845,27 @@ struct UR_UL {
 		Do4xA(5);		
 		if (!active_ul)Do4xA(6);	if (!active_ul)Do4xA(7);
 		if (!active_ul)Do4xA(8);	if (!active_ul)Do4xA(9);
+		if (debug)
+			DumpTu2();
 		if (active_ul) serate.SetRating(50);
 		return active_ul;
 	}
 	int DoEr51() { 
+		if (debug)	cout << "urul do er51" << endl;
 		InitStep();
 		active_ul = PendingURUL(51);
 		if (active_ul)  serate.SetRating(51);
 		return active_ul;
 	}
 	int DoEr52() {
+		if (debug)	cout << "urul do er52" << endl;
 		InitStep();
 		active_ul = PendingURUL(52);
 		if (active_ul)  serate.SetRating(52);
 		return active_ul;
 	}
 	int DoEr53() {// never seen ??
+		if (debug)	cout << "urul do er53" << endl;
 		InitStep();
 		active_ul = PendingURUL(53);
 		if (active_ul)  serate.SetRating(53);
@@ -836,11 +893,13 @@ struct UR_UL {
 			}
 		}		int iret = 0;
 		// look in pending for rating 46
+		if (debug)cout<<"ntu2 =" << ntu2 << " ntgo=" << ntgo << endl;
 		register int ir = 0;
 		for (int igo = 0; igo < ntgo; igo++) {
 			register int iu = tgo[igo][1],i= tgo[igo][0];
 			U2 & x2 = tu2[i];// here all URs with more 
 			int dr = r - x2.rating;// should always be >=1
+			if (debug)cout << "check dr=" << dr << " iu" << iu+1<< " i "<<i << endl;
 			if (dr < 1 || dr>4) continue; // safety
 			switch (dr) {
 			case 1: // naked or hidden pair
@@ -862,15 +921,20 @@ struct UR_UL {
 		BF128 w34; w34.SetAll_0(); w34.Set_c(u2.c3); w34.Set_c(u2.c4);
 		int md1, md2;
 		bitscanforward(md1, more); bitscanreverse(md2, more);
+		if(debug)cout  << " iu " << iu + 1 << " try hidden nake  more"
+			<< md1 + 1 << md2 + 1 << " digs "<< u2.d1+1<<u2.d2+1
+			<< " cells "<< u2.c3+1<<" " << u2.c4+1 << endl;
 		BF128 w = (rdm[md1] | rdm[md2]) & units3xBM[iu];
 		// is it naked pair
 		BF128 w2 = (rdm[md1] & rdm[md2]) & units3xBM[iu];
 		w2 &= rcbiv;
 		if ((w2 & rcbiv).isEmpty()) return 0;//no naked pair
 		int nn = w.Count96();
+		//cout << "urul naked pair nn=" << nn << endl;
 		if (nn < 4) return 0;
 		w -= (w2 | w34);
-		BF128 wa = w & rdm[md1], wb = w & rdm[md2];
+		//cout << w.String3X(ws) << " w go " << endl;
+		BF128 wa = w & dm[md1], wb = w & dm[md2];
 		if (wa.isNotEmpty()) 	psv->Clean(md1, wa);
 		if (wb.isNotEmpty()) 	psv->Clean(md2, wb);
 		return 1;
@@ -880,8 +944,9 @@ struct UR_UL {
 		U2& u2 = tu2[iu2];
 		BF128 w = (rdm[u2.d1] | rdm[u2.d2]) & units3xBM[iu];
 		if (w.Count96() == 3) {// hidden x
+			//cout << "possible hidden urul  " << 2 << " unit " << iu + 1 << endl;
 			w.Clear_c(u2.c3); w.Clear_c(u2.c4);
-			int cx = w.getFirstCell(), v = rcells[cx] & ~u2.digs;
+			int cx = w.getFirstCell(), v = cells[cx] & ~u2.digs;
 			if (v) {
 				psv->CleanCell(cx, v);
 				return 1;
@@ -893,9 +958,14 @@ struct UR_UL {
 		U2& u2 = tu2[iu2];
 		BF128 w = (rdm[u2.d1] | rdm[u2.d2]) & units3xBM[iu];
 		int nn = w.Count96();
+		//cout << "ielh3 " << u2.d1 + 1 << u2.d2 + 1 << " iu " << iu + 1 
+		//	<< " cells "<< u2.c3+1 << " " << u2.c4 + 1 << endl;
+		//cout << "iel3h3 nn="<<nn << endl;
 		if (nn == 4 || nn == 3) {// hidden 3e if on locked digit
+			//cout << "possible hidden urul  " << 3 << " unit " << iu + 1 << endl;
 			int alld = rcells[u2.c3] | rcells[u2.c4],
 				more = alld & ~u2.digs;
+
 			w.Clear_c(u2.c3); w.Clear_c(u2.c4);
 			int cx = w.getFirstCell(), v = rcells[cx], vv = v, cy;
 			if (nn == 4) {
@@ -907,18 +977,24 @@ struct UR_UL {
 			int v2 = vv & ~alld;// look for an extra digit bi value
 			if (!v2) return 0;
 			//cout << Char9out(v2) << "possible extra digit for a triplet" << endl;
+			//cout << " try UR/UL hidden triplet " << cell_names[u2.c3] << " " << cell_names[u2.c4]
+			//	<< " __ " << cell_names[cx] << cell_names[cy] << endl;
 			for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) {
 				if (!(bit & v2)) continue;
-				BF128 wd = rdm[i] & units3xBM[iu];
+				BF128 wd = dm[i] & units3xBM[iu];
 				if (!(wd.Count96() == 2)) continue;
+				//cout << i + 1 << " ok for 2 digits nn=" << nn << endl;
 				if (nn == 4 && wd.Off_c(cy))continue;
 				int keepd = u2.digs | bit;
+
 				if (nn == 3) {
 					wd.Clear_c(cx); cy = wd.getFirstCell();
 				}
-				int x = rcells[cx] & ~keepd;
+				if(debug)cout << "h3 seen iu " << iu + 1;
+				//cout  << " cells " << cx+1<<" "<<cy+1 << endl;
+				int x = cells[cx] & ~keepd;
 				if (x)psv->CleanCell(cx, x);
-				x = rcells[cy] & ~keepd;
+				x = cells[cy] & ~keepd;
 				if (x)psv->CleanCell(cy, x);
 				return 1;
 			}
@@ -953,31 +1029,47 @@ struct UR_UL {
 			vcum = vcmore;
 		}		
 		else if (x12.Count96() ==2) {// try  one cell extra digits 
+			if (debug) {
+				cout << "entry h4 iu " << iu + 1
+					<< " c3 " << u2.c3 + 1 << " c4 " << u2.c4 + 1 << endl;
+				cout << x12.String3X(ws) << " cells x12" << endl;
+				cout << Char9out(vcmore) << " more digits in x12" << endl;
+
+			}
 			BF128 w; w.SetAll_0();
 			for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) {
 				if (!(bit & vcmore)) continue;
 				BF128 wd = rdm[i] & units3xBM[iu];
 				register int na = wd.Count96(), nb = (wd & x12).Count96();
+				//cout << i+1 << " na " << na << " nb " << nb << endl;
 				if ((na > 3) || ((na - nb) > 1)) {
 					vcmore ^= bit;	continue;	}
 				w |= (wd - x12); // extra cell				
 			}
 			register int nna = w.Count96(), nnb = _popcnt32(vcmore);
+			//cout  << " nna " << nna << " nnb " << nnb << endl;
 			if (nna>2 || nnb<2) return 0;
 			if(nna==1 && nnb!=2) return 0;
 			if (nna == 2 && nnb != 3) return 0;// same as 1+2
 			x12 |= w;// all cells to clean
+			//cout << x12.String3X(ws) << " cells x12 to clean" << endl;
 			vcum = vcmore;
 		}
-		else return 0; // 1 would be hiddeb pair		
+		else return 0; // 1 would be hidden pair		
 		// clear if digits to clean in x12 now 3 cells 
 		int digh4 = u2.digs | vcum;
+		//cout << Char9out(digh4) << "digits for a hidden quad/5" << endl;
+		//cout << x12.String3X(ws) << " in cells" << endl;
 		int iret = 0;
 		for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) {
 			if (bit & digh4) continue;
-			BF128 wd = rdm[i] & x12;
+			BF128 wd = dm[i] & x12;
+			//cout << wd.String3X(ws) << " dig "<<i+1 << endl;
 			if (wd.isNotEmpty()) {
-				iret++;			psv->Clean(i,wd);		}
+				//cout << " clean " << i + 1 << endl;
+				iret++;
+				psv->Clean(i,wd);
+			}
 		}
 		return iret;
 	}
@@ -993,10 +1085,14 @@ struct UR_UL {
 		BF128 wubiv = wu & rcbiv;//want 2 biv
 		int md1, md2;
 		bitscanforward(md1, more); bitscanreverse(md2, more);
+		//cout << Char9out(more) << " iu " << iu + 1 << " try triplet "
+		//	<< md1 + 1 << md2 + 1 << endl;
 		BF128 w12 = (rdm[md1] | rdm[md2]) & wu;
 		w12.Clear_c(u2.c3); w12.Clear_c(u2.c4);// where can be triplet
 		BF128 wbiv = (rdm[md1] | rdm[md2]) & wubiv;
 		BF128 w_3 = (rdm[md1] | rdm[md2]) & wu_3;
+		//cout << wu_3.String3X(ws) << " wu_3" << endl;
+		//cout << w_3.String3X(ws) << " w_3" << endl;
 		for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) {
 			if (bit & alld) continue;
 			int dig3 = more | bit;
@@ -1004,6 +1100,9 @@ struct UR_UL {
 				wd_3=wd&w_3,
 				wdp = wd & wbiv;
 			if (wd_3.Count96() >= 2) {
+				//cout << wd_3.String3X(ws) << " w_3 for diggit " << i + 1 << endl;
+				//cout << "we have a possible nake triplet" << endl;
+				//cout << " check if no extra digit" << endl;
 				BF128 x = wd_3;
 				int cell;
 				while ((cell = x.getFirstCell()) >= 0) {
@@ -1011,13 +1110,13 @@ struct UR_UL {
 					if(rcells[cell]& ~dig3)wd_3.Clear_c(cell);
 				}
 				if (wd_3.Count96() != 2) {
-					//cout << " false triplet" << endl;	
-					continue;	}
+					cout << " false triplet" << endl;	continue;	}
 				BF128 wclean = wu - wd_3; wclean.Clear_c(u2.c3); wclean.Clear_c(u2.c4);
+				//cout << wclean.String3X(ws) << " wclean" << endl;
 				if (wclean.isEmpty()) return 0;
 				cout <<Char9out(dig3) << " we have now a nake triplet " << endl;
-				BF128 wa = rdm[md1] & wclean, wb = rdm[md2] & wclean,
-					wc = rdm[i] & wclean;
+				BF128 wa = dm[md1] & wclean, wb = dm[md2] & wclean,
+					wc = dm[i] & wclean;
 				int iret = 0;
 				if (wa.isNotEmpty()) {iret++; psv->Clean(md1, wa);}
 				if (wb.isNotEmpty()) { iret++; psv->Clean(md2, wb); }
@@ -1038,9 +1137,13 @@ struct UR_UL {
 		for (int id = 0, bit = 1; id < 9; id++, bit <<= 1) {
 			if (!(bit & more)) 	w -= rdm[id];
 		}
+		if (debug)cout << w.String3X(ws) << " active cells end " << endl;
 		if (w.Count96() != 2) return 0;
+		if (debug)cout << " nake triplet 3+2 see if active" << endl;
 		w.Set_c(u2.c3); w.Set_c(u2.c4);// locked cells
 		wu -= w;// cells to clean if 
+		if (debug)cout << wu.String3X(ws) << " cells to clean " << endl;
+
 		int iret = 0;
 		for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) {
 			if(! (bit & more)) continue;
@@ -1048,6 +1151,8 @@ struct UR_UL {
 			if (wd.isNotEmpty()) {
 				psv->Clean(i, wd); iret++;	}
 		}
+		if (iret)
+			if (debug)cout << "active naked triplet 3+2" << endl;
 		return iret;
 	}
 	int IelN3(int iu2, int iu) {//2 more plus 2
@@ -1056,7 +1161,7 @@ struct UR_UL {
 			more = alld & ~u2.digs, nmore = _popcnt32(more),
 			iret = 0;
 		if (nmore > 3) return 0;
-		//cout << "ieln3 try nake triplet  iu " << iu + 1 << endl;
+		if (debug)cout << Char9out(more) << " try nake triplet 3 " << endl;
 		BF128 wu = runs & units3xBM[iu];// unsolved in unit
 		if (wu.Count96() < 6) return 0;// no possible effect
 		// clear all >4 or having digs
@@ -1068,12 +1173,14 @@ struct UR_UL {
 			if (_popcnt32(v & ~more) > 2)wu.Clear_c(cell);
 			if (v & more) y.Set_c(cell);
 		}
+		//cout << wu.String3X(ws) << " wu to see" << endl;
+		//cout << y.String3X(ws) << " base cells" << endl;
 		int cell1, cell2;
 		BF128 x1 = wu;
 		while ((cell1 = x1.getFirstCell()) >= 0) {
 			x1.Clear_c(cell1);
 			int v1 = rcells[cell1], cumv1 = v1 | more,
-				nv1 = _popcnt32(cumv1);
+				nv1 = _popcnt32(cumv1),cleandone=0;
 			if (nv1 > 3) continue;
 			BF128 x2 = x1;
 			while ((cell2 = x2.getFirstCell()) >= 0) {
@@ -1081,16 +1188,21 @@ struct UR_UL {
 				int v2 = rcells[cell2], cumv2 = v2 | cumv1,
 					nv2 = _popcnt32(cumv2);
 				if (nv2 > 3) continue;
-				cout << " seen naked triplet " << cell1 + 1 << " " 
-					<< cell2 + 1 << " "	 << endl;
 				BF128 wc = runs & units3xBM[iu];
 				wc.Clear_c(cell1); wc.Clear_c(cell2); 
 				wc.Clear_c(u2.c3); wc.Clear_c(u2.c4);
 				for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) {
 					if (!(bit & cumv2)) continue;
-					BF128 wcd = rdm[i] & wc;
-					if (wcd.isNotEmpty()) { iret++; psv->Clean(i, wcd); }
+					BF128 wcd = dm[i] & wc;
+					if (wcd.isNotEmpty()) { iret++; psv->Clean(i, wcd); cleandone = 1; }
 				}
+#ifdef SEROUT
+				if(cleandone)
+				cout << " UR/UL naked triplet " <<cell_names[u2.c3] << " "	<< cell_names[u2.c4]
+					<< " __ " <<cell_names[cell1] << cell_names[cell2] << endl;
+#endif	
+
+
 			}
 		}
 		return iret;
@@ -1136,8 +1248,8 @@ struct UR_UL {
 					BF128 wcr =wc &  wur;// for other digits 
 					for (int i = 0, bit = 1; i < 9; i++, bit <<= 1) {
 						if (!(bit & cumv3)) continue;
-						BF128 wcd = rdm[i] & wcr;
-						if((bit & u2.digs))wcd = rdm[i] & wc;
+						BF128 wcd = dm[i] & wcr;
+						if((bit & u2.digs))wcd = dm[i] & wc;
 						if (wcd.isNotEmpty()) { iret++; psv->Clean(i, wcd); }
 					}
 				}
@@ -1146,16 +1258,22 @@ struct UR_UL {
 		return iret;
 
 	}
-	
+	void DumpTu2() {
+		cout << "pending u2 to see" << endl;
+		for (int i = 0; i < ntu2; i++)tu2[i].Dump();
+	}
 }ur_ul;
 
 void UR_UL::Init_urul() {
 	ps = &serate;	pso = &solve;	psv = &pso->sv81w;
-	rdm = svr.dm;
+	rdm = svr.dm;  dm=psv->dm;
 	ws[81] = 0; debug = 0;// for debugging 
 }
 //==========digit pair  recursive search for UL 9 boxes to consider
 void  UR_UL::InitDoElSearch(UR_ULD&u ,int nbox) {
+	debug = 0;
+	if (debug > 1)
+		cout << " Init ul search nbox=" << nbox << endl;
 	// init spot 0
 	digs = u.digs;
 	UL_SPOT& s = ulsp[0];
@@ -1170,10 +1288,17 @@ void  UR_UL::InitDoElSearch(UR_ULD&u ,int nbox) {
 
 //=============== ULSPOT using UR_UL
 void UL_SPOT::GoLastRC() {
+	if (debug) cout << "entry entry go last rc"	<< endl;	
 	char ws[82]; ws[81] = 0;
 	Addc(c1); Addc(c2);
 	BF128 wadd = zass - ur_ul.rcbiv;
 	int nadd = wadd.Count96();
+	if (debug > 1) {
+		cout << zass.String3X(ws) << " pot ur " << c1 + 1 << " " << c2 + 1 << endl;
+		cout << z_more_valid.String3X(ws) << " z_more " << endl;
+		cout << z_one_valid.String3X(ws) << " z_one " << endl;
+		cout << wadd.String3X(ws) << " wadd " << endl;
+	}
 	if (nadd == 1) { ThisIsURUL1(); return; }
 	if (z_one_valid.isNotEmpty()) {
 		ThisIsURUL2(); return;
@@ -1189,6 +1314,12 @@ void UL_SPOT::GetLastRC() {
 	BF128 x = (z2 | zb) & units3xBM[ibox],
 		x1 = x & units3xBM[unit1], x2 = x & units3xBM[unit2];
 	if (x1.isEmpty() || x2.isEmpty()) return;
+	if (debug > 1) {
+		cout << x.String3X(ws) << " getlast search next  x for ibox" << ibox + 1 << endl;
+		cout << "units " << unit1+1 << " " << unit2 +1 << endl;
+		cout << x1.String3X(ws) << " x1" << endl;
+		cout << x2.String3X(ws) << " x2" << endl;
+	}
 	while ((c1 = x1.getFirstCell()) >= 0) {
 		x1.Clear_c(c1);
 		BF128 y = x2;
@@ -1217,6 +1348,12 @@ void UL_SPOT::GoLastUL4() {	//call for last  missing  rows 2 cols
 		bitscanforward(l2, x);
 	}
 	box = b9per_BS[r1 / 3] & b9per_BS[l1 / 3];
+	if (debug) {
+		cout << Char27out(rc18) << " last UL4 2 rows 2 cols "
+			<< r1 << " " << r2 << " " << l1 << " " << l2 << endl;
+		cout << Char9out(boxes_to_see) << " to see  expected ";
+		cout << Char9out(box) << endl;
+	}
 	if (!(box & boxes_to_see)) return;
 	// can be 2 cross in 4 cells
 	bitscanforward(ib9, box); ibox = ib9 + 18;
@@ -1234,6 +1371,12 @@ void UL_SPOT::ThisIsUL() {
 	char ws[82]; ws[81] = 0;
 	BF128 wadd = zass - ur_ul.rcbiv;
 	int nadd = wadd.Count96();
+	if (debug > 1) {
+		cout << zass.String3X(ws) << " pot ul8 " << c1 + 1 << " " << c2 + 1 << endl;
+		cout << z_more_valid.String3X(ws) << " z_more " << endl;
+		cout << z_one_valid.String3X(ws) << " z_one " << endl;
+		cout << wadd.String3X(ws) << " wadd " << endl;
+	}
 	if (nadd == 1) { ThisIsURUL1(); return; }
 	if (z_one_valid.isNotEmpty()) {
 		ThisIsURUL2(); return;
@@ -1249,26 +1392,39 @@ void UL_SPOT::ThisIsURUL1() {// one cell
 	char ws[82]; ws[81] = 0;
 	BF128 wadd = zass - ur_ul.rcbiv; // cell to clean
 	int cell = wadd.getFirstCell();
-	ur_ul.psv->CleanCell(cell, ur_ul.uld.digs);
-	ur_ul.active_ul++;
+	int v = ur_ul.cells[cell] & ur_ul.uld.digs;// possible redundancy
+	if (v) {
+#ifdef SEROUT
+		cout  << " ur_u1 1 cell " << cell + 1 << endl;
+#endif	
+		ur_ul.psv->CleanCell(cell, v); ur_ul.active_ul++; }
 }
 void UL_SPOT::ThisIsURUL2() {// one digit active
 	char ws[82]; ws[81] = 0;
 	int d_one; bitscanforward(d_one, moreone);
+	if (debug)cout << zass.String3X(ws) << " ThisIsURUL2() digit "
+		<< d_one + 1 << " active " << endl;
 	BF128 w= z_one_valid & ur_ul.rdm[d_one];
 	if (w.isNotEmpty()) {
 		ur_ul.psv->Clean(d_one, w);
 		ur_ul.active_ul++;
+		if (debug>1) {
+			cout << zass.String3X(ws) << " ur/rl active digit" << endl;
+			cout << (zass - ur_ul.rcbiv).String3X(ws) << " more cells "  << endl;
+			cout << w.String3X(ws) << " cleaned  cells " << endl;
+		}
 		return ;
 	}
 	return ;
 }
 void UL_SPOT::ThisIsURUL3() {// one digit bi value
 	char ws[82]; ws[81] = 0;
+	if (debug)cout << zass.String3X(ws) << "ThisIsURUL3()" << endl;
 	BF128 wadd = zass - ur_ul.rcbiv; // cells to clean
 	int c3 = wadd.getFirstCell(), c4 = wadd.getLastCell();
 	BF128 w1 = cell_z3x[c3]; 
 	if (w1.Off_c(c4)) return ;// not one unit
+	if (debug>1)cout << "look for bi value" << endl;
 	// look for digit locked
 	int rcb = tcellsrcb[c3] & tcellsrcb[c4], iu,
 		d1 = ur_ul.uld.d1, d2 = ur_ul.uld.d2, digs = ur_ul.uld.digs;
@@ -1281,19 +1437,27 @@ void UL_SPOT::ThisIsURUL3() {// one digit bi value
 		rcb ^= 1 << iu;
 		BF128 w1 = ur_ul.rdm[d1] & units3xBM[iu],
 			w2 = ur_ul.rdm[d2] & units3xBM[iu];
+		//cout << w1.String3X(ws)<<" w1"<<endl;
+		//cout << w2.String3X(ws) << " w2" << endl;
 		if (w1.Count96() == 2) {
+			if (debug)cout << d1 + 1 << " locked clean " << d2+1<< endl;
 			ur_ul.psv->Clean(d2, wul); v++;
 		}
 		if (w2.Count96() == 2) {
+			if (debug)cout << d2 + 1 << " locked clean " << d1 + 1 << endl;
 			ur_ul.psv->Clean(d1, wul); v++;
 		}
 	}
+	//cout << "v=" << v << endl;
 	if (v)ur_ul.active_ul++;	
 }
 void UL_SPOT::StoreIt() {
+
 	if (!(ur_ul.NewURUL(zass))) return;
 	BF128 w = zass - ur_ul.rcbiv;
-	ur_ul.tu2[ur_ul.ntu2++].Add(zass, 
-		w.getFirstCell(), w.getLastCell(),
-		ur_ul.uld.digs, ur_ul.drstore);
+	int c1 = w.getFirstCell(), c2 = w.getLastCell();
+	// not a diagonal pattern
+	if (!(tcellsrcb[c1] & tcellsrcb[c2])) return;
+	if (debug)cout << "Store it() not diagonal" << endl;
+	ur_ul.tu2[ur_ul.ntu2++].Add(zass, c1,c2,ur_ul.uld.digs, ur_ul.drstore);
 }
