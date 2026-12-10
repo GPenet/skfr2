@@ -29,12 +29,17 @@ struct SBUG {
 		int cell = more.getFirstCell(), v = p->cells[cell],
 			unit= tcellsrcb3[cell][0];// use row as unit
 		BF128 w = p->unsolved_cells & units3xBM[unit];
+			int igo, digs = 0;
 		for (int i = 0, bit = 1; i < 9; i++, bit <<= 1)	if (bit & v)
 			if ((p->dm[i] & w).Count96() & 1) {
-				p->Assign(i, cell);
-				serate.SetRating(56);
-				return 1;
+				if (digs) return 0;// only one dig to do it
+				igo = i; digs |= bit;
 			}
+		if (digs) {
+			p->Assign(igo, cell);
+			serate.SetRating(56);
+			return 1;
+		}
 		return 0;
 	}
 	int LockedDigit() {
